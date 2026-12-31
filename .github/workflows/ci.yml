@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      # Errors only for now: syntax errors and undefined names.
+      # The rule set will be widened as part of the code-quality work (#25).
+      - run: ruff check --select E9,F63,F7,F82 binding_analysis
+
+  smoke:
+    name: Smoke test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: binding_analysis/requirements.txt
+      - run: pip install -r binding_analysis/requirements.txt
+      - name: Run BEAST on example data
+        # --no_normalized works around a crash in save_combined_csv on the
+        # default path; remove it once that is fixed (#23).
+        run: |
+          python binding_analysis/binding_analysis_tool.py \
+            --input_dir example_data --output_dir smoke_out --no_normalized \
+            2>&1 | tee smoke.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Check outputs
+        run: |
+          n_in=$(ls example_data/*.csv | wc -l)
+          n_res=$(ls smoke_out/*_results.csv | wc -l)
+          n_plot=$(ls smoke_out/*_plot.png | wc -l)
+          echo "inputs=$n_in results=$n_res plots=$n_plot"
+          test "$n_res" -eq "$n_in"
+          test "$n_plot" -eq "$n_in"
+          if grep -q "Exception in model" smoke.log; then
+            echo "::error::At least one model raised an exception"; exit 1
+          fi
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ matrix.python-version }}
+          path: |
+            smoke.log
+            results/log.txt
+
+  # Single required status check for branch protection.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [lint, smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "true" ]; then
+            exit 1
+          fi

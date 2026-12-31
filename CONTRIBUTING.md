@@ -1,0 +1,98 @@
+# Contributing to BEAST
+
+Thanks for your interest in improving BEAST. This project is developed with open
+science in mind: results produced by BEAST end up in publications, so changes are
+reviewed with reproducibility and scientific correctness as the first priority.
+
+## How changes get into `master`
+
+- `master` is protected. Nobody pushes to it directly, the maintainer included.
+- Every change lands through a pull request that passes CI and is merged by the
+  maintainer ([@Deam0on](https://github.com/Deam0on)).
+- PRs are **squash-merged**, so the PR title becomes the commit message on `master`.
+
+## Workflow
+
+1. **Open or find an issue first** for anything beyond a typo, so the approach can be
+   agreed on before you spend time on it.
+2. **Fork** the repository and create a branch from `master`
+   (e.g. `fix/123-log-location`, `feat/45-aicc`).
+3. Make your change. Keep each PR to one topic.
+4. Run the checks locally (see below).
+5. **Open a pull request** against `master`, fill in the template, and link the issue
+   (`Closes #123`).
+6. Address review comments. The maintainer merges once CI is green and the change is
+   accepted.
+
+## PR titles: Conventional Commits
+
+PR titles must follow [Conventional Commits](https://www.conventionalcommits.org/);
+CI checks this. Versions and the changelog are generated from them:
+
+| Prefix | Use for | Version bump |
+|---|---|---|
+| `fix:` | bug fixes | patch |
+| `feat:` | new functionality | minor |
+| `feat!:` / `fix!:` | breaking changes (CLI, config format, output format) | major |
+| `docs:`, `test:`, `refactor:`, `perf:`, `ci:`, `build:`, `chore:` | everything else | none |
+
+Example: `fix: write log file into --output_dir`
+
+## Changes that affect numerical results
+
+Any change that can alter fitted parameters, uncertainties, diagnostics or model
+ranking for the same input must:
+
+- say so in the PR description (the template asks),
+- explain why the new result is more correct, with a reference where applicable,
+- show before/after values on the example data,
+- use a `feat:` or `fix:` title so it appears in the changelog.
+
+Silent changes to results are the one thing this project cannot accept.
+
+## Running checks locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r binding_analysis/requirements.txt ruff
+
+# lint (the same rules CI uses)
+ruff check --select E9,F63,F7,F82 binding_analysis
+
+# smoke test on the example data
+MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
+  --input_dir example_data --output_dir smoke_out --no_normalized
+```
+
+A proper test suite is being added (see the issue tracker); once it exists, new
+code is expected to come with tests.
+
+## Adding a binding model
+
+Models live in `binding_analysis/models.py`. A new model needs:
+
+- the model function, with the equilibria and mass-balance equations in its docstring,
+- an entry in `model_definitions` (initial guess, bounds, parameter names, description),
+- a derivation or literature reference in the PR description,
+- (once the test suite exists) a parameter-recovery test on simulated data.
+
+## Reporting bugs
+
+Use the bug report form. Include the BEAST version, the input CSV (or a minimal one that
+reproduces the problem), your config, and `log.txt`.
+
+## Releases (maintainer)
+
+Releases are automated with [release-please](https://github.com/googleapis/release-please):
+after each merge it opens or updates a release PR that bumps the version in `setup.py`,
+`binding_analysis/__init__.py` and `CITATION.cff` and updates `CHANGELOG.md`. Merging that
+PR creates the tag and the GitHub Release.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the project's
+[MIT License](LICENSE).
+
+## Code of conduct
+
+This project follows the [Code of Conduct](CODE_OF_CONDUCT.md).

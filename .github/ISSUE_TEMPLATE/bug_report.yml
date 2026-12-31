@@ -1,0 +1,53 @@
+name: Bug report
+description: Something doesn't work, crashes, or gives results you believe are wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The exact command you ran (or Colab), and any non-default config.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Input data
+      description: Attach the CSV, or a minimal one that reproduces the problem. If the data can't be shared, describe its shape (number of points, concentration ranges, units).
+  - type: textarea
+    id: log
+    attributes:
+      label: Log output
+      description: Paste the relevant part of `results/log.txt` or the console output.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: BEAST version
+      description: Release tag or commit hash.
+      placeholder: v1.1.9
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and Python version, or "Google Colab".
+      placeholder: Ubuntu 24.04, Python 3.12
+    validations:
+      required: true
+  - type: dropdown
+    id: results
+    attributes:
+      label: Does this affect fitted results?
+      options:
+        - "No / not sure"
+        - "Yes: the results look scientifically wrong"

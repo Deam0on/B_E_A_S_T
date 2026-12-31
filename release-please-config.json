@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "dcb9d2409a25fbc9aca9635fe9c01831392000f1",
+  "include-component-in-tag": false,
+  "include-v-in-tag": true,
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "binding_analysis",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "CITATION.cff"
+      ]
+    }
+  }
+}

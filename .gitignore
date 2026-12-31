@@ -150,3 +150,6 @@ log.txt
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Local smoke-test output
+smoke_out/

@@ -174,7 +174,7 @@ The tool's behavior can be customized via `config.yaml`. See the [Configuration 
 - [CLI Usage and Flags](https://github.com/Deam0on/B_E_A_S_T/wiki/CLI_Usage_and_Flags) - Detailed command-line reference
 - [Google Colab Integration](https://github.com/Deam0on/B_E_A_S_T/wiki/Google_Colab_Integration) - Cloud-based usage guide
 
-For questions or contributions, open an issue or pull request on the [GitHub repo](https://github.com/Deam0on/B_E_A_S_T).
+For questions, open an [issue](https://github.com/Deam0on/B_E_A_S_T/issues). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); all changes go through pull requests.
 
 ---
 

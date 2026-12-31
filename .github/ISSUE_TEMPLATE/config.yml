@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation (wiki)
+    url: https://github.com/Deam0on/B_E_A_S_T/wiki
+    about: Input format, binding models, diagnostics and configuration.
