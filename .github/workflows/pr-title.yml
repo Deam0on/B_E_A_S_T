@@ -2,9 +2,15 @@ name: PR title
 
 # PRs are squash-merged, so the PR title becomes the commit message on master.
 # release-please derives the next version and the CHANGELOG from these titles.
+#
+# Uses pull_request (not pull_request_target): the check only reads the PR,
+# which the read-only token of fork PRs allows, and GitHub blocks
+# pull_request_target by default in public repositories since 2026-12-02.
+# The workflow file comes from the PR branch, so a contributor could alter it;
+# the maintainer still confirms the title when squash-merging.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
@@ -15,8 +21,6 @@ jobs:
     name: Conventional PR title
     runs-on: ubuntu-latest
     steps:
-      # No checkout: this job never runs code from the PR, which keeps
-      # pull_request_target safe for PRs from forks.
       - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6.1.5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
