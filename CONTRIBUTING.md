@@ -61,7 +61,7 @@ ruff check --select E9,F63,F7,F82 binding_analysis
 
 # smoke test on the example data
 MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
-  --input_dir example_data --output_dir smoke_out --no_normalized
+  --input_dir example_data --output_dir smoke_out
 ```
 
 A proper test suite is being added (see the issue tracker); once it exists, new

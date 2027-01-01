@@ -16,14 +16,14 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from models import model_definitions
+from .models import model_definitions
 from scipy import stats
 from scipy.linalg import svd
 from scipy.optimize import curve_fit, least_squares, minimize_scalar
 from scipy.stats import pearsonr, spearmanr
 from statsmodels.api import OLS, add_constant
 from tabulate import tabulate
-from utils import (
+from .utils import (
     autocorrelation_tests,
     collect_global_max_deltadelta,
     custom_residual_pattern_test,
@@ -1227,7 +1227,7 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
                         "fitted_values": fit_vals.tolist(),
                         "residuals": residuals.tolist(),
                         "normalized_residuals": (
-                            normalized_residuals if not skip_normres else []
+                            normalized_residuals.tolist() if not skip_normres else []
                         ),
                         "H_over_G": (H0 / G0).tolist(),
                         "nfev": n_iter,

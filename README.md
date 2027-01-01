@@ -47,7 +47,7 @@ This Python-based analysis tool is designed for evaluating titration data from N
   - Human-readable diagnostic tables in console and log
 
 - **User Experience**:
-  - Logging to terminal and `results/log.txt`
+  - Logging to terminal and `log.txt` in the output directory
   - Fully modular code structure for reuse and testing
   - CLI interface with customizable options for quick runs
   - Google Colab compatible for web/cloud use
@@ -58,7 +58,7 @@ This Python-based analysis tool is designed for evaluating titration data from N
 
 ### Option 1: Google Colab
 
-Launch in [Google Colab](https://colab.research.google.com/github/Deam0on/B_E_A_S_T/blob/main/example_data/colab_template.ipynb)
+Launch in [Google Colab](https://colab.research.google.com/github/Deam0on/B_E_A_S_T/blob/master/example_data/colab_template.ipynb)
 
 A set of experimental data can be found under `example_data/`
 
@@ -71,10 +71,10 @@ git clone https://github.com/Deam0on/B_E_A_S_T.git
 cd B_E_A_S_T
 ```
 
-2. Install dependencies:
+2. Install BEAST and its dependencies (a virtual environment is recommended):
 
 ```bash
-pip install -r binding_analysis/requirements.txt
+pip install .
 ```
 
 3. Place `.csv` files into the `data_input/` directory (or specify a custom directory).
@@ -82,14 +82,18 @@ pip install -r binding_analysis/requirements.txt
 4. Run the tool:
 
 ```bash
-python binding_analysis/binding_analysis_tool.py [OPTIONS]
+beast [OPTIONS]
 ```
+
+Without installing, you can also run it from the repository with
+`pip install -r binding_analysis/requirements.txt` and
+`python binding_analysis/binding_analysis_tool.py [OPTIONS]`.
 
 ### Available Options:
 
 | Argument            | Description |
 |---------------------|-------------|
-| `--config PATH`     | Path to custom `config.yaml` file (default: `binding_analysis/config.yaml`) |
+| `--config PATH`     | Path to custom `config.yaml` file, relative to the current directory (default: the `config.yaml` shipped with BEAST) |
 | `--input_dir DIR`   | Override input folder path (default: `data_input`) |
 | `--output_dir DIR`  | Override output folder path (default: `results`) |
 | `--skip_tests`      | Disable advanced residual diagnostics |
@@ -98,15 +102,14 @@ python binding_analysis/binding_analysis_tool.py [OPTIONS]
 ### Example:
 
 ```bash
-python binding_analysis/binding_analysis_tool.py \
+beast \
   --input_dir example_data \
   --output_dir results \
   --config binding_analysis/config.yaml
 ```
 
-5. Review the output in the `results/` folder:
-   - `*_results.csv`: fit parameters and stats per model
-   - `*_combined.csv`: aggregated results across all models
+5. Review the output in the output folder (`results/` by default):
+   - `*_results.csv`: per-point fits and residuals, plus fit parameters and statistics, for every model
    - `*_plot.png`: fit curves and residuals
    - `log.txt`: execution log
 
@@ -150,8 +153,7 @@ See the [Fit Diagnostics](https://github.com/Deam0on/B_E_A_S_T/wiki/Fit_Diagnost
 
 Each run creates output in the specified results directory:
 
-- **CSV files**: Per-sample results with fit parameters, residuals, metrics, and diagnostic flags
-- **Combined CSV**: Aggregated results across all models for easy comparison
+- **CSV files**: One per input file, with fit parameters, residuals, metrics and diagnostic flags for all models
 - **PNG plots**: Data visualization with fitted curves and residual analysis
 - **log.txt**: Comprehensive execution log with model evaluation details
 

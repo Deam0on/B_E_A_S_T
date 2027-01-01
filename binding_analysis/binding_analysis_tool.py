@@ -14,19 +14,54 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import yaml
-from analysis import process_csv_files_in_folder
-from utils import delete_old_result_files
+
+try:
+    from .analysis import process_csv_files_in_folder
+    from .utils import delete_old_result_files
+except ImportError:
+    # Run as a script (python binding_analysis/binding_analysis_tool.py):
+    # there is no parent package, so import through the repository root.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from binding_analysis.analysis import process_csv_files_in_folder
+    from binding_analysis.utils import delete_old_result_files
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
 
 
-def load_config(filename: str = "config.yaml") -> Dict[str, Any]:
+def resolve_config_path(filename: Optional[str] = None) -> Path:
+    """
+    Resolve the configuration file path.
+
+    Args:
+        filename: Path given with --config, or None for the packaged default
+
+    Returns:
+        The path as given (relative to the current directory) if it exists;
+        otherwise the same name inside the package directory, for backward
+        compatibility with ``--config config.yaml``. If neither exists, the
+        path as given is returned so the error names what the user typed.
+    """
+    if filename is None:
+        return DEFAULT_CONFIG
+    given = Path(filename).expanduser()
+    if given.exists():
+        return given
+    packaged = DEFAULT_CONFIG.parent / filename
+    if packaged.exists():
+        return packaged
+    return given
+
+
+def load_config(filename: Optional[str] = None) -> Dict[str, Any]:
     """
     Load configuration from a YAML file.
 
     Args:
-        filename: Path to the configuration file (default: "config.yaml")
+        filename: Path to the configuration file; see resolve_config_path.
+            None loads the default config shipped with the package.
 
     Returns:
         Configuration dictionary loaded from YAML file
@@ -35,18 +70,11 @@ def load_config(filename: str = "config.yaml") -> Dict[str, Any]:
         FileNotFoundError: If config file doesn't exist
         yaml.YAMLError: If config file is malformed
     """
-    base_path = Path(__file__).parent
-    config_path = base_path / filename
+    config_path = resolve_config_path(filename)
 
-    try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            return yaml.safe_load(f)
-    except FileNotFoundError:
-        logging.error(f"Configuration file '{config_path}' not found")
-        raise
-    except yaml.YAMLError as e:
-        logging.error(f"Error parsing configuration file: {e}")
-        raise
+    # Errors propagate to main(), which reports them (logging is not set up yet).
+    with open(config_path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
 
 
 def log_uncaught_exceptions(exc_type, exc_value, exc_traceback) -> None:
@@ -69,15 +97,15 @@ def log_uncaught_exceptions(exc_type, exc_value, exc_traceback) -> None:
 sys.excepthook = log_uncaught_exceptions
 
 
-def setup_logging() -> None:
+def setup_logging(results_dir: Path) -> None:
     """
     Configure logging to write to both file and console.
 
-    Creates a results directory if it doesn't exist and sets up
-    logging handlers for both file output and console output.
+    Args:
+        results_dir: Output directory; created if missing. The log is
+            written to ``log.txt`` inside it.
     """
-    results_dir = Path("results")
-    results_dir.mkdir(exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
     log_path = results_dir / "log.txt"
 
     logging.basicConfig(
@@ -113,8 +141,8 @@ Examples:
     parser.add_argument(
         "--config",
         type=str,
-        default="config.yaml",
-        help="Path to config YAML file (default: %(default)s)",
+        default=None,
+        help="Path to config YAML file (default: config.yaml shipped with BEAST)",
     )
     parser.add_argument(
         "--skip_tests", action="store_true", help="Disable residual diagnostic tests"
@@ -151,13 +179,14 @@ def main() -> None:
 
     Sets up logging, parses arguments, loads configuration, and runs the analysis.
     """
-    setup_logging()
     args = parse_args()
 
+    # Logging goes into the output directory, which can come from the config,
+    # so the config is loaded first. Errors before this point go to stderr.
     try:
         config = load_config(args.config)
     except (FileNotFoundError, yaml.YAMLError) as e:
-        logging.error(f"Failed to load configuration: {e}")
+        print(f"Failed to load configuration: {e}", file=sys.stderr)
         sys.exit(1)
 
     # Override input/output directory if provided via CLI
@@ -167,6 +196,9 @@ def main() -> None:
     output_dir = args.output_dir or config.get("general", {}).get(
         "results_dir", "results"
     )
+    output_path = Path(output_dir)
+    setup_logging(output_path)
+    logging.info(f"Configuration: {resolve_config_path(args.config)}")
 
     # Validate input directory exists
     input_path = Path(input_dir)
@@ -185,9 +217,7 @@ def main() -> None:
         "custom_residual_check": args.custom_residual_check,
     }
 
-    # Create output directory and clean old results
-    output_path = Path(output_dir)
-    output_path.mkdir(exist_ok=True)
+    # Clean old results (output directory was created by setup_logging)
     delete_old_result_files(str(output_path))
 
     # Run the analysis
