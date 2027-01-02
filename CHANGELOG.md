@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/Deam0on/B_E_A_S_T/compare/v2.0.0...v2.1.0) (2027-01-02)
+
+
+### Features
+
+* pinned environment, and Colab runs released versions ([#36](https://github.com/Deam0on/B_E_A_S_T/issues/36)) ([7f1d85e](https://github.com/Deam0on/B_E_A_S_T/commit/7f1d85ef94a01ab54d1b88ea6e20d4521abf297b))
+
 ## [2.0.0](https://github.com/Deam0on/B_E_A_S_T/compare/v1.2.0...v2.0.0) (2027-01-02)
 
 
