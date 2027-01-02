@@ -66,6 +66,14 @@ MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
 python .github/scripts/compare_reference.py smoke_out
 ```
 
+### Pinned environment
+
+`requirements-lock.txt` pins exact versions of all dependencies for Python 3.12/3.13.
+CI runs the reference-output check in that environment as well as with the latest
+versions on Python 3.10–3.13. Dependabot opens one grouped pull request per month to
+update the pins; if an update changes results, the reference check fails on that PR.
+If you change `binding_analysis/requirements.txt`, update the lock file in the same PR.
+
 ### Reference output
 
 `tests/reference/example_data/` holds the results for `example_data/` with the

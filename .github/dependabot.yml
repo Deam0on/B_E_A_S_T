@@ -7,3 +7,17 @@ updates:
       interval: monthly
     commit-message:
       prefix: ci
+
+  # Keeps requirements-lock.txt current; one grouped PR per month. CI compares
+  # results with the reference output, so a library update that changes
+  # results fails the PR instead of slipping in.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      dependencies:
+        patterns: ["*"]

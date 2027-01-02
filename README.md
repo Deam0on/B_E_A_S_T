@@ -64,6 +64,8 @@ Launch in [Google Colab](https://colab.research.google.com/github/Deam0on/B_E_A_
 
 A set of experimental data can be found under `example_data/`
 
+The notebook installs the latest BEAST release (not the development branch) and, on Python 3.12/3.13, the exact dependency versions from `requirements-lock.txt`.
+
 ### Option 2: Run Locally
 
 1. Clone the repository:
@@ -90,6 +92,18 @@ beast [OPTIONS]
 Without installing, you can also run it from the repository with
 `pip install -r binding_analysis/requirements.txt` and
 `python binding_analysis/binding_analysis_tool.py [OPTIONS]`.
+
+For an exact, reproducible environment (Python 3.12 or 3.13), install the pinned
+dependency versions first; this is the environment CI checks results in:
+
+```bash
+pip install -r requirements-lock.txt
+pip install --no-deps .
+```
+
+To reproduce published results, check out the release that was used (e.g.
+`git checkout v2.0.0`) before installing. Every run also records the versions it
+used in `run_metadata.json`.
 
 ### Available Options:
 

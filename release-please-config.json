@@ -9,7 +9,8 @@
       "package-name": "binding_analysis",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        "CITATION.cff"
+        "CITATION.cff",
+        "example_data/colab_template.ipynb"
       ]
     }
   }
