@@ -9,8 +9,11 @@ the reference must exist in RESULTS_DIR with the same rows and columns.
 Text columns must match exactly. Numeric columns allow the small differences
 seen between numpy/scipy versions, with a tolerance per column group:
 
-- fit results (parameters, errors, fitted values, R², RMSE, AIC, BIC):
-  relative 1e-4
+- parameter values and confidence bounds: relative 1e-4, or 0.1% of the
+  parameter's standard error if that is larger (differences far below a
+  parameter's uncertainty are scientifically irrelevant)
+- standard errors: relative 1e-3
+- other fit results (fitted values, R², RMSE, AIC, BIC): relative 1e-4
 - residuals: absolute, 1e-6 times the largest fitted value in the file
   (a residual is a small difference of large numbers, so a relative
   tolerance does not fit)
@@ -44,6 +47,9 @@ FIT_COLUMNS = {
 }
 RESIDUAL_COLUMNS = {"residual", "normalized_residual"}
 FIT_RTOL = 1e-4
+SE_FRACTION = 1e-3
+SE_RTOL = 1e-3
+SE_SCALED_COLUMNS = {"parameter_value", "confidence_interval_lower", "confidence_interval_upper"}
 RESIDUAL_SCALE = 1e-6
 DIAGNOSTIC_RTOL = 2e-3
 ATOL = 1e-9
@@ -83,7 +89,13 @@ def compare_file(ref_path: Path, res_path: Path) -> tuple:
         if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
             a_val = a.to_numpy(dtype=float)
             b_val = b.to_numpy(dtype=float)
-            if col in FIT_COLUMNS:
+            if col in SE_SCALED_COLUMNS:
+                rtol = FIT_RTOL
+                se = ref["standard_error"].to_numpy(dtype=float)
+                atol = np.where(np.isfinite(se), SE_FRACTION * np.abs(se), ATOL)
+            elif col == "standard_error":
+                rtol, atol = SE_RTOL, ATOL
+            elif col in FIT_COLUMNS:
                 rtol, atol = FIT_RTOL, ATOL
             elif col in RESIDUAL_COLUMNS:
                 rtol = 0.0

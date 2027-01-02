@@ -35,6 +35,11 @@ jobs:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     env:
       MPLBACKEND: Agg
+      # Same BLAS code path on every runner: runners differ in CPU model and
+      # core count, which otherwise changes floating-point rounding.
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_CORETYPE: Haswell
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -43,6 +48,11 @@ jobs:
           cache: pip
           cache-dependency-path: binding_analysis/requirements.txt
       - run: pip install -r binding_analysis/requirements.txt
+      - name: Runner details
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)" || true
+          python -c "import numpy, scipy; print('numpy', numpy.__version__, 'scipy', scipy.__version__)"
+          python -c "from numpy._core._multiarray_umath import __cpu_features__ as f; print('AVX512F:', f.get('AVX512F'), 'AVX2:', f.get('AVX2'))" || true
       - name: Run as script on example data (default flags)
         run: |
           python binding_analysis/binding_analysis_tool.py \
