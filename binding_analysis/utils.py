@@ -11,6 +11,7 @@ License: MIT
 import logging
 import os
 import zlib
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
@@ -29,6 +30,72 @@ from statsmodels.stats.diagnostic import (
 
 # Type aliases
 ArrayLike = Union[np.ndarray, list, float]
+
+
+@dataclass(frozen=True)
+class DiagnosticThresholds:
+    """
+    Pass/fail thresholds for residual diagnostics, from the ``diagnostics``
+    section of the config. Defaults are the values BEAST has always used.
+    """
+
+    alpha: float = 0.05  # Breusch-Godfrey / White p-value
+    ljung_box: float = 0.05  # Ljung-Box p-value
+    reset: float = 0.05  # Ramsey RESET p-value
+    normality: float = 0.05  # Shapiro-Wilk p-value
+    pearson: float = 0.35  # |lag-1 Pearson correlation|
+    spearman: float = 0.35  # |lag-1 Spearman correlation|
+    spectral: float = 0.3  # low-frequency energy ratio
+    rolling_r2: float = 0.35  # average rolling R²
+    run_ratio_lower: float = 0.65
+    run_ratio_upper: float = 1.35
+    zero_crossing_similarity: float = 80.0  # % similarity to white noise (report only)
+    cooks_distance: float = 1.0  # max Cook's distance (report only)
+    pattern_test: bool = True  # run the composite pattern test at all
+
+    # config key -> field name
+    _CONFIG_KEYS = {
+        "alpha": "alpha",
+        "ljung_box_threshold": "ljung_box",
+        "reset_threshold": "reset",
+        "normality_threshold": "normality",
+        "zero_crossing_similarity_min": "zero_crossing_similarity",
+        "cooks_distance_max": "cooks_distance",
+    }
+    _PATTERN_KEYS = {
+        "enabled": "pattern_test",
+        "pearson_threshold": "pearson",
+        "spearman_threshold": "spearman",
+        "spectral_threshold": "spectral",
+        "rolling_r2_threshold": "rolling_r2",
+        "run_ratio_lower": "run_ratio_lower",
+        "run_ratio_upper": "run_ratio_upper",
+    }
+
+    @classmethod
+    def from_config(cls, diagnostics: Optional[Dict[str, Any]]) -> "DiagnosticThresholds":
+        """
+        Build thresholds from the config's ``diagnostics`` section.
+
+        Raises:
+            ValueError: On unknown keys, so typos don't silently do nothing.
+        """
+        diagnostics = dict(diagnostics or {})
+        pattern = dict(diagnostics.pop("pattern_detection", None) or {})
+        values = {}
+        for section, mapping, name in (
+            (diagnostics, cls._CONFIG_KEYS, "diagnostics"),
+            (pattern, cls._PATTERN_KEYS, "diagnostics.pattern_detection"),
+        ):
+            unknown = sorted(set(section) - set(mapping))
+            if unknown:
+                raise ValueError(
+                    f"Unknown key(s) in {name}: {unknown}. Valid: {sorted(mapping)}"
+                )
+            for key, value in section.items():
+                values[mapping[key]] = value
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in values.items() if k in known})
 
 
 def make_rng(seed: Optional[int], *keys: str) -> np.random.Generator:
@@ -53,7 +120,9 @@ def make_rng(seed: Optional[int], *keys: str) -> np.random.Generator:
     return np.random.default_rng(np.random.SeedSequence(entropy))
 
 
-def custom_residual_pattern_test(residuals: ArrayLike) -> Dict[str, Any]:
+def custom_residual_pattern_test(
+    residuals: ArrayLike, thresholds: Optional[DiagnosticThresholds] = None
+) -> Dict[str, Any]:
     """
     Perform custom pattern-based tests on residuals.
 
@@ -125,14 +194,15 @@ def custom_residual_pattern_test(residuals: ArrayLike) -> Dict[str, Any]:
     except Exception:
         run_ratio = 1.0
 
-    # Heuristic thresholds for pattern detection
+    # Heuristic thresholds for pattern detection (from config)
+    t = thresholds or DiagnosticThresholds()
     flagged = (
-        abs(pearson_corr) > 0.35
-        or abs(spearman_corr) > 0.35
-        or spectral_ratio > 0.3
-        or avg_r2 > 0.35
-        or run_ratio < 0.65
-        or run_ratio > 1.35
+        abs(pearson_corr) > t.pearson
+        or abs(spearman_corr) > t.spearman
+        or spectral_ratio > t.spectral
+        or avg_r2 > t.rolling_r2
+        or run_ratio < t.run_ratio_lower
+        or run_ratio > t.run_ratio_upper
     )
 
     return {
@@ -151,8 +221,8 @@ def collect_global_max_deltadelta(input_folder: str) -> float:
     """
     Scan all CSV files in the input folder and return the maximum Δδ across all files.
 
-    This function is used for global normalization of residuals when the
-    --global_norm flag is used.
+    Normalized residuals and weighted RMSE are divided by this value, so they
+    depend on all files in the input folder.
 
     Args:
         input_folder: Path to directory containing CSV files
@@ -325,7 +395,7 @@ def validate_data(df: pd.DataFrame) -> bool:
     return True
 
 
-def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None):
+def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None, thresholds=None):
     """
     Run autocorrelation, specification and influence tests on residuals.
 
@@ -333,20 +403,23 @@ def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None):
         H0: Host concentrations (regressor for the auxiliary OLS fits)
         residuals: Model residuals
         model_name: Model name, for logging
-        lags: Maximum number of lags (currently capped at min(10, n // 5))
+        lags: Maximum number of lags (``general.lags``); further capped at n // 5
         rng: numpy Generator for the zero-crossing simulation; None uses an
             unseeded generator (not reproducible)
+        thresholds: DiagnosticThresholds for the pass/fail flags; None uses
+            the defaults
 
     Returns:
         Dictionary of test statistics and pass/fail flags
     """
     if rng is None:
         rng = np.random.default_rng()
+    t = thresholds or DiagnosticThresholds()
     results = {}
     n = len(H0)
     X = sm.add_constant(H0)
 
-    lags = min(10, n // 5)
+    lags = min(lags, n // 5)
 
     # Ljung-Box
     if n >= 2 * lags + 1:
@@ -354,7 +427,7 @@ def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None):
         lb_stat = lb_test["lb_stat"].values[0]
         lb_p = lb_test["lb_pvalue"].values[0]
         results.update(
-            {"ljung_stat": lb_stat, "ljung_p": lb_p, "ljung_failed": lb_p < 0.05}
+            {"ljung_stat": lb_stat, "ljung_p": lb_p, "ljung_failed": lb_p < t.ljung_box}
         )
     else:
         logging.info("Ljung-Box test skipped (too few data points).")
@@ -371,7 +444,7 @@ def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None):
         bg_name = "White's Test"
 
     results.update(
-        {"bg_test": bg_name, "bg_stat": bg_stat, "bg_p": bg_p, "bg_failed": bg_p < 0.05}
+        {"bg_test": bg_name, "bg_stat": bg_stat, "bg_p": bg_p, "bg_failed": bg_p < t.alpha}
     )
 
     # Ramsey RESET test
@@ -385,7 +458,7 @@ def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None):
                 {
                     "reset_stat": reset_test.fvalue,
                     "reset_p": reset_test.pvalue,
-                    "reset_failed": reset_test.pvalue < 0.05,
+                    "reset_failed": reset_test.pvalue < t.reset,
                 }
             )
         except Exception as e:

@@ -8,7 +8,8 @@ Author: Filip Hládek
 License: MIT
 """
 
-from typing import Any, Callable, Dict, Tuple, Union
+import logging
+from typing import Any, Callable, Dict, Optional, Tuple, Union
 
 import numpy as np
 
@@ -443,3 +444,107 @@ def model_definitions(
             "parameter_names": ["K(HG)", "K(H₂)", "K(H₂G)", "d(HG)", "d(H₂G)"],
         },
     }
+
+
+# Names used in older config files for the models in model_definitions
+MODEL_ALIASES = {
+    "1:1": "HG",
+    "1:2": "HG₂",
+    "2:1": "H₂G",
+    "dimer": "HG + H₂",
+    "multi": "H₂G + HG + H₂",
+}
+
+
+def apply_model_overrides(
+    models: Dict[str, Dict[str, Any]], overrides: Optional[Dict[str, Any]]
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Apply ``models`` settings from the config to the model definitions.
+
+    Each entry may set ``initial_guess`` (list, one value per parameter) and/or
+    ``bounds`` (``lower`` and ``upper`` lists). Anything not set keeps the
+    built-in, data-dependent default from model_definitions. Models are named
+    as in the output (``HG``, ``HG₂``, ``H₂G``, ``HG + H₂``,
+    ``H₂G + HG + H₂``); the older names ``1:1``, ``1:2``, ``2:1``, ``dimer``
+    and ``multi`` are accepted too.
+
+    Args:
+        models: Output of model_definitions
+        overrides: The config's ``models`` section (None or empty: no change)
+
+    Returns:
+        The model definitions with overrides applied
+
+    Raises:
+        ValueError: On unknown model names or keys, wrong lengths, or a
+            configured initial guess outside the bounds (a default guess
+            is moved inside configured bounds instead)
+    """
+    if not overrides:
+        return models
+
+    for key, settings in overrides.items():
+        name = MODEL_ALIASES.get(key, key)
+        if name not in models:
+            valid = sorted(models) + sorted(MODEL_ALIASES)
+            raise ValueError(f"Unknown model '{key}' in config. Valid names: {valid}")
+        settings = settings or {}
+        unknown = sorted(set(settings) - {"initial_guess", "bounds"})
+        if unknown:
+            raise ValueError(
+                f"Unknown key(s) {unknown} for model '{key}'; use initial_guess and/or bounds"
+            )
+
+        model = models[name]
+        n_params = len(model["parameter_names"])
+        lower, upper = (list(b) for b in model["bounds"])
+
+        if "bounds" in settings:
+            bounds = settings["bounds"] or {}
+            for side in ("lower", "upper"):
+                if side in bounds:
+                    values = [float(v) for v in bounds[side]]
+                    if len(values) != n_params:
+                        raise ValueError(
+                            f"models.{key}.bounds.{side} needs {n_params} values "
+                            f"({', '.join(model['parameter_names'])}), got {len(values)}"
+                        )
+                    if side == "lower":
+                        lower = values
+                    else:
+                        upper = values
+            if any(lo >= hi for lo, hi in zip(lower, upper)):
+                raise ValueError(f"models.{key}.bounds: every lower bound must be below its upper bound")
+            model["bounds"] = (lower, upper)
+
+        if "initial_guess" in settings:
+            guess = [float(v) for v in settings["initial_guess"]]
+            if len(guess) != n_params:
+                raise ValueError(
+                    f"models.{key}.initial_guess needs {n_params} values "
+                    f"({', '.join(model['parameter_names'])}), got {len(guess)}"
+                )
+            model["initial_guess"] = guess
+
+        outside = [
+            p for p, g, lo, hi in zip(model["parameter_names"], model["initial_guess"], lower, upper)
+            if not lo <= g <= hi
+        ]
+        if outside and "initial_guess" in settings:
+            raise ValueError(
+                f"models.{key}: initial guess outside bounds for {', '.join(outside)}"
+            )
+        if outside:
+            # Only bounds were set: move the built-in default guess inside them
+            model["initial_guess"] = [
+                min(max(g, lo), hi)
+                for g, lo, hi in zip(model["initial_guess"], lower, upper)
+            ]
+            logging.info(
+                f"[{name}] Default initial guess moved inside the configured bounds "
+                f"for {', '.join(outside)}"
+            )
+        logging.info(f"[{name}] Using initial guess/bounds from config")
+
+    return models
