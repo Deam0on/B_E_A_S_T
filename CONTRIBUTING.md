@@ -45,7 +45,8 @@ ranking for the same input must:
 
 - say so in the PR description (the template asks),
 - explain why the new result is more correct, with a reference where applicable,
-- show before/after values on the example data,
+- show before/after values on the example data (the diff of the regenerated
+  reference output in `tests/reference/` does this),
 - use a `feat:` or `fix:` title so it appears in the changelog.
 
 Silent changes to results are the one thing this project cannot accept.
@@ -59,10 +60,26 @@ pip install -r binding_analysis/requirements.txt ruff
 # lint (the same rules CI uses)
 ruff check --select E9,F63,F7,F82 binding_analysis
 
-# smoke test on the example data
+# smoke test on the example data, then compare with the reference output
 MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
   --input_dir example_data --output_dir smoke_out
+python .github/scripts/compare_reference.py smoke_out
 ```
+
+### Reference output
+
+`tests/reference/example_data/` holds the results for `example_data/` with the
+default seed (0). CI fails if a change alters them beyond floating-point noise.
+If your change is *meant* to alter results, regenerate the reference and commit
+it with the change:
+
+```bash
+MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
+  --input_dir example_data --output_dir smoke_out --seed 0
+cp smoke_out/*_results.csv tests/reference/example_data/
+```
+
+The diff of the reference files then shows reviewers exactly what changed.
 
 A proper test suite is being added (see the issue tracker); once it exists, new
 code is expected to come with tests.

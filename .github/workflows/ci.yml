@@ -58,6 +58,14 @@ jobs:
           beast --input_dir "$GITHUB_WORKSPACE/example_data" --output_dir beast_out
           bash "$GITHUB_WORKSPACE/.github/scripts/check_outputs.sh" \
             "$GITHUB_WORKSPACE/example_data" beast_out
+      - name: Same seed gives identical results
+        # Both runs above used the default seed on the same input.
+        run: |
+          for f in smoke_out/*_results.csv; do
+            cmp "$f" "$RUNNER_TEMP/beast_out/$(basename "$f")"
+          done
+      - name: Compare with reference output
+        run: python .github/scripts/compare_reference.py smoke_out
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

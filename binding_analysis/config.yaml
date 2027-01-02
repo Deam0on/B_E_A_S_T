@@ -15,6 +15,11 @@ general:
   # Multiplier for complex models (e.g., multi-equilibrium)
   complex_maxfev_multiplier: 5
   
+  # Random seed for reproducible runs. Used for retry perturbations of
+  # initial guesses and for simulation-based diagnostics. Set to null to
+  # draw a new seed on every run; the seed used is always written to the log.
+  seed: 0
+
   # Number of lags for autocorrelation tests
   lags: 10
   

@@ -153,3 +153,6 @@ Desktop.ini
 
 # Local smoke-test output
 smoke_out/
+
+# Reference output for regression checks (see CONTRIBUTING.md)
+!tests/reference/**/*.csv

@@ -48,6 +48,7 @@ This Python-based analysis tool is designed for evaluating titration data from N
 
 - **User Experience**:
   - Logging to terminal and `log.txt` in the output directory
+  - Reproducible runs: a fixed, configurable random seed, logged with every run
   - Fully modular code structure for reuse and testing
   - CLI interface with customizable options for quick runs
   - Google Colab compatible for web/cloud use
@@ -96,6 +97,7 @@ Without installing, you can also run it from the repository with
 | `--config PATH`     | Path to custom `config.yaml` file, relative to the current directory (default: the `config.yaml` shipped with BEAST) |
 | `--input_dir DIR`   | Override input folder path (default: `data_input`) |
 | `--output_dir DIR`  | Override output folder path (default: `results`) |
+| `--seed N`          | Random seed (default: `seed` in `config.yaml`, which is `0`). The seed used is written to `log.txt`; the same input, config and seed give the same results |
 | `--skip_tests`      | Disable advanced residual diagnostics |
 | `--no_normalized`   | Suppress normalized residual plots from output |
 

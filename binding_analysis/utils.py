@@ -10,6 +10,7 @@ License: MIT
 
 import logging
 import os
+import zlib
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
@@ -28,6 +29,28 @@ from statsmodels.stats.diagnostic import (
 
 # Type aliases
 ArrayLike = Union[np.ndarray, list, float]
+
+
+def make_rng(seed: Optional[int], *keys: str) -> np.random.Generator:
+    """
+    Create a reproducible random generator for one unit of work.
+
+    The generator is derived from the run seed and the given keys (e.g. input
+    file name and model name), so a (file, model) pair always gets the same
+    random stream for a given seed, independent of which other files are in
+    the input folder or the order they are processed in.
+
+    Args:
+        seed: Non-negative run seed. None gives an unseeded generator.
+        *keys: Strings identifying the unit of work.
+
+    Returns:
+        A numpy Generator.
+    """
+    if seed is None:
+        return np.random.default_rng()
+    entropy = [int(seed)] + [zlib.crc32(k.encode("utf-8")) for k in keys]
+    return np.random.default_rng(np.random.SeedSequence(entropy))
 
 
 def custom_residual_pattern_test(residuals: ArrayLike) -> Dict[str, Any]:
@@ -302,7 +325,23 @@ def validate_data(df: pd.DataFrame) -> bool:
     return True
 
 
-def autocorrelation_tests(H0, residuals, model_name, lags=10):
+def autocorrelation_tests(H0, residuals, model_name, lags=10, rng=None):
+    """
+    Run autocorrelation, specification and influence tests on residuals.
+
+    Args:
+        H0: Host concentrations (regressor for the auxiliary OLS fits)
+        residuals: Model residuals
+        model_name: Model name, for logging
+        lags: Maximum number of lags (currently capped at min(10, n // 5))
+        rng: numpy Generator for the zero-crossing simulation; None uses an
+            unseeded generator (not reproducible)
+
+    Returns:
+        Dictionary of test statistics and pass/fail flags
+    """
+    if rng is None:
+        rng = np.random.default_rng()
     results = {}
     n = len(H0)
     X = sm.add_constant(H0)
@@ -372,11 +411,8 @@ def autocorrelation_tests(H0, residuals, model_name, lags=10):
     # Zero-crossing randomness test
     try:
         zero_crossings = np.sum(np.diff(np.sign(residuals)) != 0)
-        simulated_crossings = []
-        for _ in range(1000):
-            sim = np.random.normal(0, 1, n)
-            simulated_crossings.append(np.sum(np.diff(np.sign(sim)) != 0))
-        sim_mean = np.mean(simulated_crossings)
+        sims = rng.normal(0, 1, size=(1000, n))
+        sim_mean = np.mean(np.sum(np.diff(np.sign(sims), axis=1) != 0, axis=1))
         similarity = 100 * (1 - abs(zero_crossings - sim_mean) / sim_mean)
         results["zero_crossings"] = zero_crossings
         results["crossing_similarity"] = similarity
