@@ -27,6 +27,7 @@ from .utils import (
     autocorrelation_tests,
     collect_global_max_deltadelta,
     custom_residual_pattern_test,
+    make_rng,
     save_combined_csv,
     validate_data,
 )
@@ -929,6 +930,7 @@ def advanced_residual_diagnostics(
     model_name: str,
     enable_tests: bool = True,
     enable_custom_corr: bool = True,
+    rng: Optional[np.random.Generator] = None,
 ) -> Dict[str, Any]:
     """
     Perform comprehensive residual diagnostics.
@@ -942,6 +944,7 @@ def advanced_residual_diagnostics(
         model_name: Name of the model
         enable_tests: Whether to run statistical tests (default: True)
         enable_custom_corr: Whether to run custom correlation tests (default: True)
+        rng: numpy Generator for simulation-based tests; None is unseeded
 
     Returns:
         Dictionary containing all diagnostic results including test statistics and flags
@@ -968,7 +971,7 @@ def advanced_residual_diagnostics(
         }
 
     # Run autocorrelation tests
-    autocorr = autocorrelation_tests(H0, residuals, model_name)
+    autocorr = autocorrelation_tests(H0, residuals, model_name, rng=rng)
 
     # Shapiro-Wilk normality test
     try:
@@ -1033,6 +1036,7 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
     adaptive_maxfev = config["general"].get("adaptive_maxfev", False)
     base_maxfev = config["general"].get("base_maxfev", 100000)
     complex_multiplier = config["general"].get("complex_maxfev_multiplier", 5)
+    seed = config["general"].get("seed")
     
     # Collect all warnings during processing
     all_warnings = []
@@ -1043,7 +1047,8 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
         logging.warning(warning_msg)
         all_warnings.append(warning_msg)
 
-    for filename in os.listdir(input_folder):
+    # Sorted so the processing (and log) order is the same on every system
+    for filename in sorted(os.listdir(input_folder)):
         if not filename.endswith(".csv"):
             continue
 
@@ -1074,6 +1079,8 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
         output_rows = []
 
         for model_name, model in models.items():
+            # Independent, reproducible random stream per (file, model)
+            rng = make_rng(seed, filename, model_name)
             try:
                 # Warning for multi-equilibrium model with insufficient data
                 if model_name == "H₂G + HG + H₂" and len(H0) < 25:
@@ -1122,7 +1129,8 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
                         improved_guess,
                         bounds,
                         maxfev=model_maxfev,
-                        max_retries=3
+                        max_retries=3,
+                        rng=rng,
                     )
                     fit_vals = func(H0, *params)
                     residuals = fit_vals - d_delta_exp
@@ -1193,6 +1201,7 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
                     model_name,
                     enable_tests=not skip_tests,
                     enable_custom_corr=True,
+                    rng=rng,
                 )
 
                 # Create parameter dictionary with names
@@ -1348,7 +1357,8 @@ def plot_results(
 
 def fit_with_retry(model_name: str, model_func, H0: np.ndarray, d_delta_exp: np.ndarray,
                    initial_guess: list, bounds: tuple, maxfev: int = 100000,
-                   max_retries: int = 3) -> tuple:
+                   max_retries: int = 3,
+                   rng: Optional[np.random.Generator] = None) -> tuple:
     """
     Attempt curve fitting with retry logic using perturbed initial guesses.
     
@@ -1364,6 +1374,7 @@ def fit_with_retry(model_name: str, model_func, H0: np.ndarray, d_delta_exp: np.
         bounds: Parameter bounds as (lower, upper) tuple
         maxfev: Maximum function evaluations (default: 100000)
         max_retries: Maximum number of retry attempts (default: 3)
+        rng: numpy Generator for the retry perturbations; None is unseeded
         
     Returns:
         Tuple of (parameters, covariance_matrix) from successful fit
@@ -1371,7 +1382,9 @@ def fit_with_retry(model_name: str, model_func, H0: np.ndarray, d_delta_exp: np.
     Raises:
         Exception: If all retry attempts fail
     """
-    
+    if rng is None:
+        rng = np.random.default_rng()
+
     last_exception = None
     
     for attempt in range(max_retries):
@@ -1384,7 +1397,7 @@ def fit_with_retry(model_name: str, model_func, H0: np.ndarray, d_delta_exp: np.
                 # Subsequent attempts: perturb the guess
                 perturbation = 0.2 * (attempt + 1)  # Increase perturbation each time
                 current_guess = [
-                    p * (1 + np.random.uniform(-perturbation, perturbation))
+                    p * (1 + rng.uniform(-perturbation, perturbation))
                     for p in initial_guess
                 ]
                 

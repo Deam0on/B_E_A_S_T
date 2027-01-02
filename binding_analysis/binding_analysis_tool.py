@@ -11,6 +11,7 @@ License: MIT
 import argparse
 import logging
 import os
+import secrets
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -121,6 +122,40 @@ def setup_logging(results_dir: Path) -> None:
     logging.info(f"Timestamp: {datetime.now().isoformat()}")
 
 
+def non_negative_int(value: str) -> int:
+    """argparse type for a non-negative integer."""
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an integer: {value!r}")
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0: {number}")
+    return number
+
+
+def resolve_seed(cli_seed: Optional[int], config_seed: Any) -> int:
+    """
+    Decide the run seed: --seed, then the config value, else a fresh random one.
+
+    Args:
+        cli_seed: Value of --seed, or None
+        config_seed: ``general.seed`` from the config (int or None)
+
+    Returns:
+        Non-negative integer seed
+
+    Raises:
+        ValueError: If the config value is not a non-negative integer
+    """
+    if cli_seed is not None:
+        return cli_seed
+    if config_seed is None:
+        return secrets.randbits(32)
+    if isinstance(config_seed, bool) or not isinstance(config_seed, int) or config_seed < 0:
+        raise ValueError(f"general.seed must be a non-negative integer or null, got {config_seed!r}")
+    return config_seed
+
+
 def parse_args() -> argparse.Namespace:
     """
     Parse command line arguments.
@@ -143,6 +178,11 @@ Examples:
         type=str,
         default=None,
         help="Path to config YAML file (default: config.yaml shipped with BEAST)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=non_negative_int,
+        help="Random seed for reproducible runs (default: from config)",
     )
     parser.add_argument(
         "--skip_tests", action="store_true", help="Disable residual diagnostic tests"
@@ -206,9 +246,17 @@ def main() -> None:
         logging.error(f"Input directory '{input_path}' does not exist")
         sys.exit(1)
 
+    try:
+        seed = resolve_seed(args.seed, config["general"].get("seed"))
+    except ValueError as e:
+        logging.error(str(e))
+        sys.exit(1)
+    logging.info(f"Random seed: {seed} (rerun with --seed {seed} to reproduce)")
+
     # Update config with final values
     config["general"]["input_dir"] = str(input_path)
     config["general"]["results_dir"] = output_dir
+    config["general"]["seed"] = seed
 
     # Store CLI flags in config
     config["cli_flags"] = {
