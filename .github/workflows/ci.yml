@@ -55,34 +55,44 @@ jobs:
           python -c "from numpy._core._multiarray_umath import __cpu_features__ as f; print('AVX512F:', f.get('AVX512F'), 'AVX2:', f.get('AVX2'))" || true
       - name: Run as script on example data (default flags)
         run: |
+          set -o pipefail
           python binding_analysis/binding_analysis_tool.py \
             --input_dir example_data --output_dir smoke_out
-          bash .github/scripts/check_outputs.sh example_data smoke_out
+          run=$(bash .github/scripts/check_outputs.sh example_data smoke_out | tail -1)
+          echo "SCRIPT_RUN=$run" >> "$GITHUB_ENV"
       - name: Install package and run the beast command
         # Runs outside the repository so the installed package (and its
         # bundled config.yaml) is used, not the source tree.
         run: |
+          set -o pipefail
           pip install .
           cd "$RUNNER_TEMP"
           beast --help > /dev/null
           beast --input_dir "$GITHUB_WORKSPACE/example_data" --output_dir beast_out
-          bash "$GITHUB_WORKSPACE/.github/scripts/check_outputs.sh" \
-            "$GITHUB_WORKSPACE/example_data" beast_out
+          run=$(bash "$GITHUB_WORKSPACE/.github/scripts/check_outputs.sh" \
+            "$GITHUB_WORKSPACE/example_data" beast_out | tail -1)
+          echo "BEAST_RUN=$RUNNER_TEMP/$run" >> "$GITHUB_ENV"
+      - name: Overwrite mode writes into the output directory
+        run: |
+          python binding_analysis/binding_analysis_tool.py \
+            --input_dir example_data --output_dir overwrite_out --overwrite --skip_tests
+          bash .github/scripts/check_outputs.sh example_data overwrite_out > /dev/null
       - name: Same seed gives identical results
         # Both runs above used the default seed on the same input.
         run: |
-          for f in smoke_out/*_results.csv; do
-            cmp "$f" "$RUNNER_TEMP/beast_out/$(basename "$f")"
+          for f in "$SCRIPT_RUN"/*_results.csv; do
+            cmp "$f" "$BEAST_RUN/$(basename "$f")"
           done
       - name: Compare with reference output
-        run: python .github/scripts/compare_reference.py smoke_out
+        run: python .github/scripts/compare_reference.py "$SCRIPT_RUN"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-${{ matrix.python-version }}
           path: |
-            smoke_out/log.txt
-            ${{ runner.temp }}/beast_out/log.txt
+            smoke_out/*/log.txt
+            smoke_out/*/run_metadata.json
+            ${{ runner.temp }}/beast_out/*/log.txt
 
   # Single required status check for branch protection.
   ci-ok:

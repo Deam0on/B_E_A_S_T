@@ -62,7 +62,7 @@ ruff check --select E9,F63,F7,F82 binding_analysis
 
 # smoke test on the example data, then compare with the reference output
 MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
-  --input_dir example_data --output_dir smoke_out
+  --input_dir example_data --output_dir smoke_out --overwrite
 python .github/scripts/compare_reference.py smoke_out
 ```
 
@@ -75,7 +75,7 @@ it with the change:
 
 ```bash
 MPLBACKEND=Agg python binding_analysis/binding_analysis_tool.py \
-  --input_dir example_data --output_dir smoke_out --seed 0
+  --input_dir example_data --output_dir smoke_out --seed 0 --overwrite
 cp smoke_out/*_results.csv tests/reference/example_data/
 ```
 
@@ -104,6 +104,10 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 after each merge it opens or updates a release PR that bumps the version in `setup.py`,
 `binding_analysis/__init__.py` and `CITATION.cff` and updates `CHANGELOG.md`. Merging that
 PR creates the tag and the GitHub Release.
+
+Before merging a release PR, wait until the **Release** workflow for the latest merge
+to `master` has finished, so the release PR includes it. A change merged just before the
+release PR can otherwise ship in the release without appearing in its changelog.
 
 ## License
 

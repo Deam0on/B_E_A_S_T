@@ -47,7 +47,8 @@ This Python-based analysis tool is designed for evaluating titration data from N
   - Human-readable diagnostic tables in console and log
 
 - **User Experience**:
-  - Logging to terminal and `log.txt` in the output directory
+  - Logging to terminal and `log.txt` in the run folder
+  - Every run gets its own folder with a provenance record (`run_metadata.json`) and the exact configuration used (`config_used.yaml`); earlier results are never overwritten
   - Reproducible runs: a fixed, configurable random seed, logged with every run
   - Fully modular code structure for reuse and testing
   - CLI interface with customizable options for quick runs
@@ -96,7 +97,8 @@ Without installing, you can also run it from the repository with
 |---------------------|-------------|
 | `--config PATH`     | Path to custom `config.yaml` file, relative to the current directory (default: the `config.yaml` shipped with BEAST) |
 | `--input_dir DIR`   | Override input folder path (default: `data_input`) |
-| `--output_dir DIR`  | Override output folder path (default: `results`) |
+| `--output_dir DIR`  | Override output folder path (default: `results`). Each run creates a new folder inside it |
+| `--overwrite`       | Write directly into the output folder instead of a new run folder, replacing results of an earlier run there |
 | `--seed N`          | Random seed (default: `seed` in `config.yaml`, which is `0`). The seed used is written to `log.txt`; the same input, config and seed give the same results |
 | `--skip_tests`      | Disable advanced residual diagnostics |
 | `--no_normalized`   | Suppress normalized residual plots from output |
@@ -111,10 +113,12 @@ beast \
   --config binding_analysis/config.yaml
 ```
 
-5. Review the output in the output folder (`results/` by default):
+5. Review the output in the new run folder, e.g. `results/2027-01-02T10-45-12_seed0/`:
    - `*_results.csv`: per-point fits and residuals, plus fit parameters and statistics, for every model
    - `*_plot.png`: fit curves and residuals
    - `log.txt`: execution log
+   - `run_metadata.json`: provenance (see below)
+   - `config_used.yaml`: the complete configuration of the run
 
 ---
 
@@ -154,11 +158,13 @@ See the [Fit Diagnostics](https://github.com/Deam0on/B_E_A_S_T/wiki/Fit_Diagnost
 
 ## Output Summary
 
-Each run creates output in the specified results directory:
+Each run creates a new folder `<date>T<time>_seed<seed>` in the output directory (or writes into the output directory itself with `--overwrite`):
 
 - **CSV files**: One per input file, with fit parameters, residuals, metrics and diagnostic flags for all models
 - **PNG plots**: Data visualization with fitted curves and residual analysis
 - **log.txt**: Comprehensive execution log with model evaluation details
+- **run_metadata.json**: BEAST version (and git commit when run from a checkout), command line, seed, the full effective configuration, SHA-256 hash of every input file and output file, Python and library versions, platform and CPU, start and end time, and whether the run completed
+- **config_used.yaml**: The configuration with all command-line overrides applied. `beast --config <run folder>/config_used.yaml` reruns the analysis with the same settings (and the same seed) into a new run folder
 
 ---
 
