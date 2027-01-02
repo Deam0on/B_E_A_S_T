@@ -5,6 +5,7 @@
 
 ### Features
 
+* make every config setting take effect ([#32](https://github.com/Deam0on/B_E_A_S_T/issues/32)) ([77a9a25](https://github.com/Deam0on/B_E_A_S_T/commit/77a9a25176afaaa1ec32dc19ab7151a6d9be6368))
 * reproducible runs with a configurable random seed ([#30](https://github.com/Deam0on/B_E_A_S_T/issues/30)) ([5de64a5](https://github.com/Deam0on/B_E_A_S_T/commit/5de64a5814101765b5778e847a0a0fd79181f27c))
 
 ## [1.1.10](https://github.com/Deam0on/B_E_A_S_T/compare/v1.1.9...v1.1.10) (2027-01-02)
