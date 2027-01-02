@@ -9,6 +9,8 @@ License: MIT
 """
 
 import argparse
+import copy
+import json
 import logging
 import os
 import secrets
@@ -20,13 +22,22 @@ from typing import Any, Dict, Optional
 import yaml
 
 try:
+    from . import __version__
     from .analysis import process_csv_files_in_folder
+    from .provenance import build_metadata, create_run_dir, describe_files, write_config_used
     from .utils import delete_old_result_files
 except ImportError:
     # Run as a script (python binding_analysis/binding_analysis_tool.py):
     # there is no parent package, so import through the repository root.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from binding_analysis import __version__
     from binding_analysis.analysis import process_csv_files_in_folder
+    from binding_analysis.provenance import (
+        build_metadata,
+        create_run_dir,
+        describe_files,
+        write_config_used,
+    )
     from binding_analysis.utils import delete_old_result_files
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.yaml"
@@ -180,6 +191,14 @@ Examples:
         help="Path to config YAML file (default: config.yaml shipped with BEAST)",
     )
     parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help=(
+            "Write directly into the output directory, replacing results of an "
+            "earlier run there, instead of creating a new run folder"
+        ),
+    )
+    parser.add_argument(
         "--seed",
         type=non_negative_int,
         help="Random seed for reproducible runs (default: from config)",
@@ -214,50 +233,68 @@ Examples:
     return parser.parse_args()
 
 
+def write_metadata(run_dir: Path, record: Dict[str, Any]) -> None:
+    """Write run_metadata.json into the run folder."""
+    with open(run_dir / "run_metadata.json", "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2, ensure_ascii=False, default=str)
+        f.write("\n")
+
+
 def main() -> None:
     """
     Main entry point for the binding analysis tool.
 
-    Sets up logging, parses arguments, loads configuration, and runs the analysis.
+    Loads the configuration, creates the run folder, records provenance, and
+    runs the analysis.
     """
     args = parse_args()
+    started = datetime.now()
 
-    # Logging goes into the output directory, which can come from the config,
-    # so the config is loaded first. Errors before this point go to stderr.
+    # Logging goes into the run folder, whose name needs the seed and the
+    # output directory from the config, so those come first. Errors before
+    # logging is set up go to stderr.
     try:
         config = load_config(args.config)
     except (FileNotFoundError, yaml.YAMLError) as e:
         print(f"Failed to load configuration: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # Override input/output directory if provided via CLI
-    input_dir = args.input_dir or config.get("general", {}).get(
-        "input_dir", "data_input"
-    )
-    output_dir = args.output_dir or config.get("general", {}).get(
-        "results_dir", "results"
-    )
-    output_path = Path(output_dir)
-    setup_logging(output_path)
-    logging.info(f"Configuration: {resolve_config_path(args.config)}")
-
-    # Validate input directory exists
-    input_path = Path(input_dir)
-    if not input_path.exists():
-        logging.error(f"Input directory '{input_path}' does not exist")
-        sys.exit(1)
+    general = config.setdefault("general", {})
+    input_path = Path(args.input_dir or general.get("input_dir", "data_input"))
+    output_root = Path(args.output_dir or general.get("results_dir", "results"))
 
     try:
-        seed = resolve_seed(args.seed, config["general"].get("seed"))
+        seed = resolve_seed(args.seed, general.get("seed"))
     except ValueError as e:
-        logging.error(str(e))
+        print(str(e), file=sys.stderr)
         sys.exit(1)
+
+    if not input_path.is_dir():
+        print(f"Input directory '{input_path}' does not exist", file=sys.stderr)
+        sys.exit(1)
+
+    if args.overwrite:
+        run_dir = output_root
+        run_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        run_dir = create_run_dir(output_root, seed, now=started)
+
+    setup_logging(run_dir)
+    config_path = resolve_config_path(args.config)
+    # As typed by the user, or a fixed label for the bundled file, so shared
+    # metadata doesn't carry local installation paths.
+    config_source = (
+        f"bundled config.yaml (BEAST {__version__})" if args.config is None else args.config
+    )
+    logging.info(f"BEAST {__version__}")
+    logging.info(f"Configuration: {config_path}")
     logging.info(f"Random seed: {seed} (rerun with --seed {seed} to reproduce)")
+    logging.info(f"Results folder: {run_dir}")
 
     # Update config with final values
-    config["general"]["input_dir"] = str(input_path)
-    config["general"]["results_dir"] = output_dir
-    config["general"]["seed"] = seed
+    general["input_dir"] = str(input_path)
+    general["results_dir"] = str(run_dir)
+    general["seed"] = seed
 
     if args.global_norm:
         logging.warning(
@@ -275,23 +312,56 @@ def main() -> None:
     config["cli_flags"] = {
         "skip_tests": args.skip_tests,
         "no_normalized": args.no_normalized,
+        "overwrite": args.overwrite,
     }
 
-    # Clean old results (output directory was created by setup_logging)
-    delete_old_result_files(str(output_path))
+    if args.overwrite:
+        delete_old_result_files(str(run_dir))
 
-    # Run the analysis
+    # Provenance: recorded before the analysis, updated when it ends
+    input_files = sorted(
+        p for p in input_path.iterdir() if p.is_file() and p.name.endswith(".csv")
+    )
+    # Record results_dir as the output directory, not this run's folder, so
+    # config_used.yaml can be reused as is (a rerun gets a new run folder).
+    recorded_config = copy.deepcopy(config)
+    recorded_config["general"]["results_dir"] = str(output_root)
+    record = build_metadata(
+        version=__version__,
+        config=recorded_config,
+        seed=seed,
+        argv=sys.argv,
+        config_source=config_source,
+        input_files=input_files,
+        started=started,
+        package_dir=Path(__file__).resolve().parent,
+    )
+    record["run_dir"] = str(run_dir)
+    write_config_used(run_dir, recorded_config)
+    write_metadata(run_dir, record)
+
+    failed = False
     try:
         process_csv_files_in_folder(
             config, skip_tests=args.skip_tests, plot_normalized=not args.no_normalized
         )
-
-        logging.info(
-            f"Analysis completed successfully. Results saved to '{output_path}'."
-        )
-
+        record["status"] = "completed"
+        logging.info(f"Analysis completed successfully. Results saved to '{run_dir}'.")
     except Exception as e:
+        failed = True
+        record["status"] = "failed"
+        record["error"] = f"{type(e).__name__}: {e}"
         logging.error(f"Analysis failed: {e}", exc_info=True)
+    finally:
+        record["finished"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        outputs = sorted(
+            p for p in run_dir.iterdir()
+            if p.is_file() and (p.name.endswith("_results.csv") or p.name.endswith("_plot.png"))
+        )
+        record["outputs"] = describe_files(outputs)
+        write_metadata(run_dir, record)
+
+    if failed:
         sys.exit(1)
 
 
