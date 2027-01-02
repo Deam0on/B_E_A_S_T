@@ -8,7 +8,7 @@ Author: Filip Hládek
 License: MIT
 """
 
-__version__ = "1.1.10"
+__version__ = "1.2.0"
 __author__ = "Filip Hládek"
 __email__ = "info.f@hladek.cz"
 __license__ = "MIT"

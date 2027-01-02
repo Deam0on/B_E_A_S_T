@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/Deam0on/B_E_A_S_T/compare/v1.1.10...v1.2.0) (2027-01-02)
+
+
+### Features
+
+* reproducible runs with a configurable random seed ([#30](https://github.com/Deam0on/B_E_A_S_T/issues/30)) ([5de64a5](https://github.com/Deam0on/B_E_A_S_T/commit/5de64a5814101765b5778e847a0a0fd79181f27c))
+
 ## [1.1.10](https://github.com/Deam0on/B_E_A_S_T/compare/v1.1.9...v1.1.10) (2027-01-02)
 
 
