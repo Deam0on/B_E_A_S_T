@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "BEAST - Binding Evaluation and Analysis Software Tool"
-version: 2.0.0 # x-release-please-version
-date-released: 2025-01-01 # x-release-please-date
+version: 2.1.0 # x-release-please-version
+date-released: 2027-01-02 # x-release-please-date
 url: "https://github.com/Deam0on/B_E_A_S_T"
 repository-code: "https://github.com/Deam0on/B_E_A_S_T"
 authors:
@@ -34,6 +34,6 @@ preferred-citation:
     - family-names: "Hládek"
       given-names: "Filip"
       email: "info.f@hladek.cz"
-  version: 2.0.0 # x-release-please-version
+  version: 2.1.0 # x-release-please-version
   url: "https://github.com/Deam0on/B_E_A_S_T"
   year: 2025
