@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/Deam0on/B_E_A_S_T/compare/v1.2.0...v2.0.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* run folders with provenance metadata ([#33](https://github.com/Deam0on/B_E_A_S_T/issues/33))
+
+### Features
+
+* run folders with provenance metadata ([#33](https://github.com/Deam0on/B_E_A_S_T/issues/33)) ([8c929cb](https://github.com/Deam0on/B_E_A_S_T/commit/8c929cbe130142b651549de485c217e7735d8908))
+
+
+### Documentation
+
+* add missing [#32](https://github.com/Deam0on/B_E_A_S_T/issues/32) entry to the 1.2.0 changelog ([#34](https://github.com/Deam0on/B_E_A_S_T/issues/34)) ([848362d](https://github.com/Deam0on/B_E_A_S_T/commit/848362d811901fdd9a2241984ced41f89a58d745))
+
 ## [1.2.0](https://github.com/Deam0on/B_E_A_S_T/compare/v1.1.10...v1.2.0) (2027-01-02)
 
 
