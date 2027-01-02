@@ -100,6 +100,7 @@ Without installing, you can also run it from the repository with
 | `--seed N`          | Random seed (default: `seed` in `config.yaml`, which is `0`). The seed used is written to `log.txt`; the same input, config and seed give the same results |
 | `--skip_tests`      | Disable advanced residual diagnostics |
 | `--no_normalized`   | Suppress normalized residual plots from output |
+| `--global_norm`, `--custom_residual_check` | No effect, deprecated. Kept so existing scripts still run; global normalization and the pattern test are always on (the pattern test can be switched off in `config.yaml`) |
 
 ### Example:
 
@@ -163,7 +164,7 @@ Each run creates output in the specified results directory:
 
 ## Configuration
 
-The tool's behavior can be customized via `config.yaml`. See the [Configuration Guide](https://github.com/Deam0on/B_E_A_S_T/wiki/Configuration_Guide) wiki page for details on:
+The tool's behavior can be customized via `config.yaml`; the shipped file documents every setting and its default, and unknown keys are rejected. See the [Configuration Guide](https://github.com/Deam0on/B_E_A_S_T/wiki/Configuration_Guide) wiki page for details on:
 
 - Model-specific parameters and bounds
 - Diagnostic test thresholds

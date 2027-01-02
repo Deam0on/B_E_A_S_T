@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from .models import model_definitions
+from .models import apply_model_overrides, model_definitions
 from scipy import stats
 from scipy.linalg import svd
 from scipy.optimize import curve_fit, least_squares, minimize_scalar
@@ -26,6 +26,7 @@ from tabulate import tabulate
 from .utils import (
     autocorrelation_tests,
     collect_global_max_deltadelta,
+    DiagnosticThresholds,
     custom_residual_pattern_test,
     make_rng,
     save_combined_csv,
@@ -594,8 +595,11 @@ def interpret_diagnostic(
 
 
 def compare_models_by_metric(
-    output_rows: List[Dict[str, Any]], metric: str = "AIC"
-) -> None:
+    output_rows: List[Dict[str, Any]],
+    metric: str = "AIC",
+    thresholds: Optional[DiagnosticThresholds] = None,
+    log_table: bool = True,
+) -> Optional[List[Dict[str, Any]]]:
     """
     Compare and rank models by a specified information criterion.
     
@@ -605,17 +609,13 @@ def compare_models_by_metric(
     Args:
         output_rows: List of dictionaries containing model results
         metric: Metric to use for ranking (default: "AIC")
+        thresholds: Thresholds shown in the diagnostics table; None uses defaults
+        log_table: If False, only sort (``general.compare_models: false``)
         
     Returns:
         Sorted list of model results (best model first)
     """
-    """
-    Compare and rank models based on a specified metric.
-
-    Args:
-        output_rows: List of model result dictionaries
-        metric: Metric to use for comparison (default: "AIC")
-    """
+    t = thresholds or DiagnosticThresholds()
     if not output_rows:
         logging.warning("No models to compare")
         return
@@ -630,6 +630,8 @@ def compare_models_by_metric(
         return
 
     sorted_models = sorted(valid_rows, key=lambda r: r[metric])
+    if not log_table:
+        return sorted_models
     logging.info(f"\nModel ranking by {metric} (lower is better):")
 
     for rank, row in enumerate(sorted_models, 1):
@@ -771,10 +773,10 @@ def compare_models_by_metric(
                             [
                                 "Shapiro-Wilk p",
                                 f"{shapiro_p:.3f}",
-                                "> 0.05",
+                                f"> {t.normality}",
                                 "0 to 1",
                                 interpret_diagnostic(
-                                    "shapiro", shapiro_p, 0.05, shapiro_p > 0.05
+                                    "shapiro", shapiro_p, t.normality, shapiro_p > t.normality
                                 ),
                             ]
                         )
@@ -795,9 +797,9 @@ def compare_models_by_metric(
                         [
                             metric_name,
                             f"{ljung:.3f}",
-                            "> 0.05",
+                            f"> {t.ljung_box}",
                             "0 to 1",
-                            interpret_diagnostic("ljung", ljung, 0.05, ljung > 0.05),
+                            interpret_diagnostic("ljung", ljung, t.ljung_box, ljung > t.ljung_box),
                         ]
                     )
                 elif metric_name == "RESET p" and reset_p is not None:
@@ -805,10 +807,10 @@ def compare_models_by_metric(
                         [
                             metric_name,
                             f"{reset_p:.4f}",
-                            "> 0.05",
+                            f"> {t.reset}",
                             "0 to 1",
                             interpret_diagnostic(
-                                "reset", reset_p, 0.05, reset_p > 0.05
+                                "reset", reset_p, t.reset, reset_p > t.reset
                             ),
                         ]
                     )
@@ -818,9 +820,9 @@ def compare_models_by_metric(
                         [
                             metric_name,
                             f"{p:.2f}",
-                            "< 0.35",
+                            f"< {t.pearson}",
                             "-1 to 1",
-                            interpret_diagnostic("pearson", p, 0.35, abs(p) < 0.35),
+                            interpret_diagnostic("pearson", p, t.pearson, abs(p) < t.pearson),
                         ]
                     )
                 elif metric_name == "Spearman corr" and "spearman_corr" in comp_stats:
@@ -829,9 +831,9 @@ def compare_models_by_metric(
                         [
                             metric_name,
                             f"{s:.2f}",
-                            "< 0.35",
+                            f"< {t.spearman}",
                             "-1 to 1",
-                            interpret_diagnostic("spearman", s, 0.35, abs(s) < 0.35),
+                            interpret_diagnostic("spearman", s, t.spearman, abs(s) < t.spearman),
                         ]
                     )
                 elif metric_name == "Rolling R²" and "avg_rolling_r2" in comp_stats:
@@ -840,34 +842,34 @@ def compare_models_by_metric(
                         [
                             metric_name,
                             f"{r:.2f}",
-                            "< 0.35",
+                            f"< {t.rolling_r2}",
                             "0 to 1",
-                            interpret_diagnostic("rolling_r2", r, 0.35, r < 0.35),
+                            interpret_diagnostic("rolling_r2", r, t.rolling_r2, r < t.rolling_r2),
                         ]
                     )
                 # This section was commented out - uncomment it:
                 elif metric_name == "Run ratio" and "run_ratio" in comp_stats:  # CHANGED FROM run_ratio variable
                     run_ratio_val = comp_stats["run_ratio"]  # Get from comp_stats
-                    passed = 0.65 < run_ratio_val < 1.35
+                    passed = t.run_ratio_lower < run_ratio_val < t.run_ratio_upper
                     table_data.append(
                         [
                             metric_name,
                             f"{run_ratio_val:.2f}",
-                            "0.65 - 1.35",
+                            f"{t.run_ratio_lower} - {t.run_ratio_upper}",
                             "0 to ~2.0",
                             interpret_diagnostic("run_ratio", run_ratio_val, None, passed),
                         ]
                     )
                 elif metric_name == "Zero-crossings" and crossing_sim is not None:
-                    passed = crossing_sim > 80
+                    passed = crossing_sim > t.zero_crossing_similarity
                     table_data.append(
                         [
                             metric_name,
                             f"{crossing_sim:.1f}%",
-                            "> 80%",
+                            f"> {t.zero_crossing_similarity:g}%",
                             "0 to 100%",
                             interpret_diagnostic(
-                                "zero_crossings", crossing_sim, 80, passed
+                                "zero_crossings", crossing_sim, t.zero_crossing_similarity, passed
                             ),
                         ]
                     )
@@ -878,7 +880,7 @@ def compare_models_by_metric(
                     logging.info(f"Processing Cook's Distance: cooks_max={cooks}, cooks_extreme={cooks_extreme}")
                     
                     if cooks is not None:
-                        passed = cooks < 1.0
+                        passed = cooks < t.cooks_distance
                         display_value = f"{cooks:.3f}"
                         if cooks_extreme is not None:
                             display_value += f" ({cooks_extreme} extreme)"
@@ -887,9 +889,9 @@ def compare_models_by_metric(
                             [
                                 metric_name,
                                 display_value,
-                                "< 1.0",
+                                f"< {t.cooks_distance}",
                                 "0 to ∞",
-                                interpret_diagnostic("cooks_distance", cooks, 1.0, passed),
+                                interpret_diagnostic("cooks_distance", cooks, t.cooks_distance, passed),
                             ]
                         )
                     else:
@@ -897,7 +899,7 @@ def compare_models_by_metric(
                             [
                                 metric_name,
                                 "N/A",
-                                "< 1.0",
+                                f"< {t.cooks_distance}",
                                 "0 to ∞",
                                 "Cook's Distance not calculated (insufficient data points or error)",
                             ]
@@ -905,14 +907,14 @@ def compare_models_by_metric(
 
                 elif metric_name == "Breusch-Godfrey" and bg_white is not None:
                     bg_test_name = row.get("bg_test", "Breusch-Godfrey")
-                    passed = bg_white > 0.05
+                    passed = bg_white > t.alpha
                     table_data.append(
                         [
                             f"{bg_test_name} p",
                             f"{bg_white:.3f}",
-                            "> 0.05",
+                            f"> {t.alpha}",
                             "0 to 1",
-                            interpret_diagnostic("bg_p", bg_white, 0.05, passed),
+                            interpret_diagnostic("bg_p", bg_white, t.alpha, passed),
                         ]
                     )
 
@@ -931,6 +933,8 @@ def advanced_residual_diagnostics(
     enable_tests: bool = True,
     enable_custom_corr: bool = True,
     rng: Optional[np.random.Generator] = None,
+    thresholds: Optional[DiagnosticThresholds] = None,
+    lags: int = 10,
 ) -> Dict[str, Any]:
     """
     Perform comprehensive residual diagnostics.
@@ -945,6 +949,8 @@ def advanced_residual_diagnostics(
         enable_tests: Whether to run statistical tests (default: True)
         enable_custom_corr: Whether to run custom correlation tests (default: True)
         rng: numpy Generator for simulation-based tests; None is unseeded
+        thresholds: Pass/fail thresholds; None uses the defaults
+        lags: Maximum number of lags for autocorrelation tests
 
     Returns:
         Dictionary containing all diagnostic results including test statistics and flags
@@ -971,13 +977,16 @@ def advanced_residual_diagnostics(
         }
 
     # Run autocorrelation tests
-    autocorr = autocorrelation_tests(H0, residuals, model_name, rng=rng)
+    t = thresholds or DiagnosticThresholds()
+    autocorr = autocorrelation_tests(
+        H0, residuals, model_name, lags=lags, rng=rng, thresholds=t
+    )
 
     # Shapiro-Wilk normality test
     try:
         if len(residuals) >= 3 and len(residuals) <= 5000:
             shapiro_stat, shapiro_p = stats.shapiro(residuals)
-            normality_pass = shapiro_p > 0.05
+            normality_pass = shapiro_p > t.normality
         else:
             residuals_std = (residuals - np.mean(residuals)) / np.std(residuals)
             normality_pass = np.all(np.abs(residuals_std) < 3)
@@ -993,7 +1002,7 @@ def advanced_residual_diagnostics(
     # Run custom pattern tests if enabled
     custom_results = {}
     if enable_custom_corr:
-        custom_results = custom_residual_pattern_test(residuals)
+        custom_results = custom_residual_pattern_test(residuals, thresholds=t)
 
     # Combine all results
     results = {
@@ -1026,12 +1035,18 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
     """
     input_folder = config["general"]["input_dir"]
     output_folder = config["general"]["results_dir"]
-    maxfev = config["general"]["maxfev"]
-    lags = config["general"]["lags"]
+    general = config["general"]
+    lags = general.get("lags", 10)
+    use_smart_guess = general.get("use_smart_guess", True)
+    log_model_comparison = general.get("compare_models", True)
+    thresholds = DiagnosticThresholds.from_config(config.get("diagnostics"))
+    model_overrides = config.get("models") or {}
 
-    skip_tests = config.get("cli_flags", {}).get("skip_tests", False)
+    # Diagnostics run unless disabled by --skip_tests or general.advanced_residuals
+    skip_tests = config.get("cli_flags", {}).get("skip_tests", False) or not general.get(
+        "advanced_residuals", True
+    )
     skip_normres = config.get("cli_flags", {}).get("no_normalized", False)
-    custom_corr_enabled = config.get("cli_flags", {}).get("custom_residual_check", True)
 
     adaptive_maxfev = config["general"].get("adaptive_maxfev", False)
     base_maxfev = config["general"].get("base_maxfev", 100000)
@@ -1074,7 +1089,9 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
         d_delta_exp = np.abs(delta - delta[0])
         d_delta_exp[0] = 0
 
-        models = model_definitions(H0, G0, d_delta_exp)
+        models = apply_model_overrides(
+            model_definitions(H0, G0, d_delta_exp), model_overrides
+        )
         results = {}
         output_rows = []
 
@@ -1109,13 +1126,16 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
                     model_maxfev = config["general"]["maxfev"]
             
                 logging.info(f"\nEvaluating model: {model_name}")
-                improved_guess = smart_initial_guess(
-                    model["lambda"],
-                    model["initial_guess"],
-                    model["bounds"],
-                    H0,
-                    d_delta_exp,
-                )
+                if use_smart_guess:
+                    improved_guess = smart_initial_guess(
+                        model["lambda"],
+                        model["initial_guess"],
+                        model["bounds"],
+                        H0,
+                        d_delta_exp,
+                    )
+                else:
+                    improved_guess = np.array(model["initial_guess"], dtype=float)
                 bounds = model["bounds"]
                 func = model["lambda"]
 
@@ -1200,8 +1220,10 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
                     residuals,
                     model_name,
                     enable_tests=not skip_tests,
-                    enable_custom_corr=True,
+                    enable_custom_corr=thresholds.pattern_test,
                     rng=rng,
+                    thresholds=thresholds,
+                    lags=lags,
                 )
 
                 # Create parameter dictionary with names
@@ -1256,7 +1278,12 @@ def process_csv_files_in_folder(config, skip_tests=False, plot_normalized=False)
                 logging.error(traceback.format_exc())
                 continue
 
-        sorted_models = compare_models_by_metric(output_rows, metric="AIC")
+        sorted_models = compare_models_by_metric(
+            output_rows,
+            metric="AIC",
+            thresholds=thresholds,
+            log_table=log_model_comparison,
+        )
 
         output_file = os.path.join(
             output_folder, filename.replace(".csv", "_results.csv")

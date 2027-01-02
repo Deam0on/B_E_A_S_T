@@ -20,7 +20,7 @@ general:
   # draw a new seed on every run; the seed used is always written to the log.
   seed: 0
 
-  # Number of lags for autocorrelation tests
+  # Maximum number of lags for autocorrelation tests (capped at n_points / 5)
   lags: 10
   
   # Output directory for results
@@ -38,46 +38,33 @@ general:
   # Enable advanced residual diagnostics
   advanced_residuals: true
 
-# Model-specific settings for initial guesses and parameter bounds
-models:
-  # 1:1 Host-Guest binding (H + G ⇌ HG)
-  "1:1":
-    initial_guess: [100, 100]  # [Ka, d_inf]
-    bounds:
-      lower: [0, -1e6]         # [Ka_min, d_inf_min]
-      upper: [1e6, 1e6]        # [Ka_max, d_inf_max]
+# Optional per-model overrides of initial guesses and parameter bounds.
+# Leave this section empty to use the built-in defaults, which adapt to each
+# data set (max_dd = largest observed Δδ, S = max(3 * max_dd, 5000)):
+#
+#   model           parameters                         initial guess                        lower bounds          upper bounds
+#   HG              K(HG), d(HG)                       100, 1.5*max_dd                      1e-3, -S              1e7, S
+#   HG₂             K(HG), K(HG₂), d(HG), d(HG₂)       100, 25, 1.2*max_dd, 1.5*max_dd      1e-3, 1e-3, -S, -S    1e7, 1e6, S, S
+#   H₂G             K(HG), K(H₂G), d(HG), d(H₂G)       100, 25, 1.2*max_dd, 1.5*max_dd      1e-3, 1e-3, -S, -S    1e7, 1e6, S, S
+#   HG + H₂         K(HG), K(H₂), d(HG)                100, 10, 1.5*max_dd                  1e-3, 1e-3, -S        1e7, 1e5, S
+#   H₂G + HG + H₂   K(HG), K(H₂), K(H₂G), d(HG), d(H₂G) 100, 10, 25, 1.2*max_dd, 1.5*max_dd  1e-3 (K), -S (d)      1e7, 1e5, 1e6, S, S
+#
+# Binding constants in M⁻¹, shifts in the units of the input `delta` column.
+# The smart initial guess (general.use_smart_guess) refines the initial guess
+# before fitting. Example override (names as in the output; the older names
+# "1:1", "1:2", "2:1", "dimer" and "multi" also work):
+#
+# models:
+#   "HG":
+#     initial_guess: [50, 200]
+#     bounds:
+#       lower: [1.0e-3, -5000]
+#       upper: [1.0e5, 5000]
+models: {}
 
-  # 1:2 Host-Guest binding (H + G ⇌ HG, HG + G ⇌ HG₂)
-  "1:2":
-    initial_guess: [100, 100, 100, 100]  # [Ka, Kd, d_inf_1, d_inf_2]
-    bounds:
-      lower: [0, 0, -1e6, -1e6]           # Binding constants must be positive
-      upper: [1e6, 1e6, 1e6, 1e6]
-
-  # 2:1 Host-Guest binding (H + G ⇌ HG, H + HG ⇌ H₂G)
-  "2:1":
-    initial_guess: [100, 100, 100, 100]  # [Ka, Kd, d_inf_1, d_inf_2]
-    bounds:
-      lower: [0, 0, -1e6, -1e6]
-      upper: [1e6, 1e6, 1e6, 1e6]
-
-  # Host-Guest binding with dimerization (H + G ⇌ HG, 2H ⇌ H₂)
-  "dimer":
-    initial_guess: [100, 100, 100, 100]  # [Ka, Kd, d_inf_1, d_inf_2]
-    bounds:
-      lower: [0, 0, -1e6, -1e6]
-      upper: [1e6, 1e6, 1e6, 1e6]
-
-  # Multi-equilibrium system (H + G ⇌ HG, 2H ⇌ H₂, H₂ + G ⇌ H₂G)
-  "multi":
-    initial_guess: [100, 100, 100, 100, 100]  # [KHG, Kd, KH2G, dHG, dH2G]
-    bounds:
-      lower: [0, 0, 0, -1e6, -1e6]           # Binding constants positive, shifts can be negative
-      upper: [1e6, 1e6, 1e6, 1e6, 1e6]
-
-# Diagnostic test thresholds (p-values)
+# Diagnostic test thresholds
 diagnostics:
-  # Significance level for statistical tests
+  # Significance level for the Breusch-Godfrey / White test
   alpha: 0.05
   
   # Ljung-Box test for autocorrelation
@@ -86,11 +73,16 @@ diagnostics:
   # Ramsey RESET test for functional form
   reset_threshold: 0.05
   
-  # Normality test threshold
+  # Normality test threshold (Shapiro-Wilk)
   normality_threshold: 0.05
-  
-  # Custom pattern detection thresholds
+
+  # Shown in the diagnostics table only (no pass/fail column in the CSV)
+  zero_crossing_similarity_min: 80   # % similarity to white noise
+  cooks_distance_max: 1.0
+
+  # Composite residual pattern test
   pattern_detection:
+    enabled: true
     pearson_threshold: 0.35      # Lag-1 correlation
     spearman_threshold: 0.35     # Lag-1 rank correlation
     spectral_threshold: 0.3      # Low-frequency energy ratio

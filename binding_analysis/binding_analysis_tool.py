@@ -200,15 +200,16 @@ Examples:
         type=str,
         help="Override output directory (default: from config)",
     )
+    # Kept so existing scripts keep working; both behaviours are always on.
     parser.add_argument(
         "--global_norm",
         action="store_true",
-        help="Normalize residuals using global max Δδ",
+        help="No effect (deprecated): residuals are always normalized by the global max Δδ",
     )
     parser.add_argument(
         "--custom_residual_check",
         action="store_true",
-        help="Enable custom pattern-based residual test",
+        help="No effect (deprecated): set diagnostics.pattern_detection.enabled in the config",
     )
     return parser.parse_args()
 
@@ -258,11 +259,22 @@ def main() -> None:
     config["general"]["results_dir"] = output_dir
     config["general"]["seed"] = seed
 
+    if args.global_norm:
+        logging.warning(
+            "--global_norm has no effect and is deprecated: residuals are always "
+            "normalized by the largest Δδ across all input files."
+        )
+    if args.custom_residual_check:
+        logging.warning(
+            "--custom_residual_check has no effect and is deprecated: the pattern "
+            "test is controlled by diagnostics.pattern_detection.enabled in the config "
+            "(on by default)."
+        )
+
     # Store CLI flags in config
     config["cli_flags"] = {
         "skip_tests": args.skip_tests,
         "no_normalized": args.no_normalized,
-        "custom_residual_check": args.custom_residual_check,
     }
 
     # Clean old results (output directory was created by setup_logging)
