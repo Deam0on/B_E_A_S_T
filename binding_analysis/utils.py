@@ -433,7 +433,7 @@ def save_combined_csv(results: List[Dict[str, Any]], output_file: str) -> None:
                 "fitted_value": result["fitted_values"][i],
                 "residual": result["residuals"][i],
             }
-            if result.get("normalized_residuals"):
+            if len(result.get("normalized_residuals", [])) > 0:
                 row["normalized_residual"] = result["normalized_residuals"][i]
             rows.append(row)
 

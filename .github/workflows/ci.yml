@@ -43,32 +43,28 @@ jobs:
           cache: pip
           cache-dependency-path: binding_analysis/requirements.txt
       - run: pip install -r binding_analysis/requirements.txt
-      - name: Run BEAST on example data
-        # --no_normalized works around a crash in save_combined_csv on the
-        # default path; remove it once that is fixed (#23).
+      - name: Run as script on example data (default flags)
         run: |
           python binding_analysis/binding_analysis_tool.py \
-            --input_dir example_data --output_dir smoke_out --no_normalized \
-            2>&1 | tee smoke.log
-          test "${PIPESTATUS[0]}" -eq 0
-      - name: Check outputs
+            --input_dir example_data --output_dir smoke_out
+          bash .github/scripts/check_outputs.sh example_data smoke_out
+      - name: Install package and run the beast command
+        # Runs outside the repository so the installed package (and its
+        # bundled config.yaml) is used, not the source tree.
         run: |
-          n_in=$(ls example_data/*.csv | wc -l)
-          n_res=$(ls smoke_out/*_results.csv | wc -l)
-          n_plot=$(ls smoke_out/*_plot.png | wc -l)
-          echo "inputs=$n_in results=$n_res plots=$n_plot"
-          test "$n_res" -eq "$n_in"
-          test "$n_plot" -eq "$n_in"
-          if grep -q "Exception in model" smoke.log; then
-            echo "::error::At least one model raised an exception"; exit 1
-          fi
+          pip install .
+          cd "$RUNNER_TEMP"
+          beast --help > /dev/null
+          beast --input_dir "$GITHUB_WORKSPACE/example_data" --output_dir beast_out
+          bash "$GITHUB_WORKSPACE/.github/scripts/check_outputs.sh" \
+            "$GITHUB_WORKSPACE/example_data" beast_out
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-${{ matrix.python-version }}
           path: |
-            smoke.log
-            results/log.txt
+            smoke_out/log.txt
+            ${{ runner.temp }}/beast_out/log.txt
 
   # Single required status check for branch protection.
   ci-ok:
